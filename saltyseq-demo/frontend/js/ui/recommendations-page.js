@@ -63,6 +63,8 @@
   function StationCard({ station }) {
     const rate30d = station.stress_rate_30d ?? 0;
     const rateTotal = station.stress_rate_total ?? 0;
+    const displayStressRate = station._display_stress_rate ?? rate30d;
+    const stressMetricLabel = station._stress_metric_label || 'Stress 30 ngày';
     const level = station._level;
     const cfg = LEVEL_CONFIG[level];
     const actions = station._api_actions || getActions(level, rate30d, rateTotal);
@@ -127,7 +129,7 @@
           }}
         >
           {[
-            ['Stress 30 ngày', `${(rate30d * 100).toFixed(1)}%`, cfg.color],
+            [stressMetricLabel, `${(displayStressRate * 100).toFixed(1)}%`, cfg.color],
             ['Stress tổng', `${(rateTotal * 100).toFixed(1)}%`, 'var(--ink-2)'],
             ['Cửa biển', `${station.distance_to_estuary_km} km`, 'var(--teal-5)'],
           ].map(([label, value, color], index, arr) => (
@@ -224,15 +226,23 @@
       let level = getLevel(station.stress_rate_30d ?? 0);
       let apiActions = null;
       let isCurrent = false;
+      let displayStressRate = station.stress_rate_30d ?? 0;
+      let stressMetricLabel = 'Stress 30 ngày';
 
       const prediction = currentPredictions[station.station_id]
         || (currentResult && station.station_id === selectedStation ? currentResult : null);
 
       if (prediction) {
+        displayStressRate = Number.isFinite(prediction.probability)
+          ? prediction.probability
+          : displayStressRate;
+        stressMetricLabel = 'Stress dự báo';
+
         const label = (prediction.label || '').toLowerCase();
         if (label === 'danger') level = 'danger';
         else if (label === 'warning') level = 'medium';
-        else level = 'safe';
+        else if (label === 'safe') level = 'safe';
+        else level = getLevel(displayStressRate);
 
         if (prediction.recommendations) {
           apiActions = prediction.recommendations;
@@ -246,6 +256,8 @@
         _api_actions: apiActions,
         _is_current: isCurrent,
         _has_prediction: Boolean(prediction),
+        _display_stress_rate: displayStressRate,
+        _stress_metric_label: stressMetricLabel,
         _needs_action: level !== 'safe',
       };
     });
@@ -256,12 +268,12 @@
       if (filter !== 'all' && station._level !== filter) return false;
       if (stationFilter !== 'all' && station.station_id !== stationFilter) return false;
       if ((station.distance_to_estuary_km ?? 999) > maxDistance) return false;
-      if (((station.stress_rate_30d ?? 0) * 100) < minStress30d) return false;
+      if (((station._display_stress_rate ?? station.stress_rate_30d ?? 0) * 100) < minStress30d) return false;
       if (actionOnly && !station._needs_action) return false;
       return true;
     }).sort((a, b) =>
       severityOrder[a._level] - severityOrder[b._level] ||
-      (b.stress_rate_30d ?? 0) - (a.stress_rate_30d ?? 0)
+      (b._display_stress_rate ?? b.stress_rate_30d ?? 0) - (a._display_stress_rate ?? a.stress_rate_30d ?? 0)
     );
 
     const counts = {
@@ -380,7 +392,7 @@
 
             <label style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
               <span style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--ink-4)', fontWeight: 700 }}>
-                <span>Stress 30 ngày từ</span>
+                <span>Stress hiển thị từ</span>
                 <span style={{ fontFamily: 'var(--ff-mono)', color: 'var(--warn-5)' }}>{minStress30d}%</span>
               </span>
               <input

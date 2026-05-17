@@ -110,6 +110,10 @@ class FrontendSyncTests(unittest.TestCase):
         self.assertIn("currentPredictions = {}", rec_text)
         self.assertIn("currentPredictions[station.station_id]", rec_text)
         self.assertIn("_has_prediction", rec_text)
+        self.assertIn("prediction.probability", rec_text)
+        self.assertIn("_display_stress_rate", rec_text)
+        self.assertIn("_stress_metric_label", rec_text)
+        self.assertIn("Stress dự báo", rec_text)
 
 
 if __name__ == "__main__":
