@@ -476,59 +476,6 @@
           </div>
         )}
 
-        {result.feature_top10?.length > 0 && (
-          <div style={{ marginTop:'14px', paddingTop:'12px', borderTop:'1px solid var(--border)' }}>
-            <div style={{
-              fontSize:'10.5px', fontWeight:700, color:'var(--ink-4)',
-              textTransform:'uppercase', letterSpacing:'.07em',
-              marginBottom:'9px', display:'flex', alignItems:'center', gap:'5px',
-            }}>
-              <i className="ti ti-flame ti-sm" style={{ color:'var(--gold-6)' }}/>
-              Top 3 Features ảnh hưởng
-            </div>
-            {result.feature_top10.slice(0, 3).map((f, i) => (
-              <div key={i} className="top-feat">
-                <span className="top-feat-rank">#{i + 1}</span>
-                {/* Clickable feature name in result card too */}
-                <button
-                  className="top-feat-name"
-                  style={{
-                    background: 'none', border: 'none', padding: 0,
-                    cursor: MS.FEATURE_MAP && MS.FEATURE_MAP[f.feature] ? 'pointer' : 'default',
-                    fontFamily: 'inherit', fontSize: 'inherit', color: 'inherit',
-                    textAlign: 'left', transition: 'color .15s',
-                  }}
-                  onClick={() => MS.FEATURE_MAP && MS.FEATURE_MAP[f.feature] && MS.navigateToFeature && MS.navigateToFeature(f.feature)}
-                  onMouseEnter={e => { if (MS.FEATURE_MAP && MS.FEATURE_MAP[f.feature]) e.currentTarget.style.color = 'var(--teal-5)'; }}
-                  onMouseLeave={e => { e.currentTarget.style.color = ''; }}
-                  title={MS.FEATURE_MAP && MS.FEATURE_MAP[f.feature] ? `Xem chi tiết: ${f.feature}` : ''}
-                >
-                  {f.feature}
-                  {MS.FEATURE_MAP && MS.FEATURE_MAP[f.feature] && (
-                    <i className="ti ti-arrow-up-right" style={{ fontSize:'9px', marginLeft:'3px', opacity:.5, color:'var(--teal-5)' }}/>
-                  )}
-                </button>
-                {f.value != null && (
-                  <span className="top-feat-val">
-                    {typeof f.value === 'number' ? f.value.toFixed(3) : f.value}
-                  </span>
-                )}
-                <span className="top-feat-gain">gain {f.importance}</span>
-              </div>
-            ))}
-            <div style={{
-              marginTop: '8px', padding: '6px 8px',
-              background: 'color-mix(in srgb, var(--teal-5) 6%, var(--surface))',
-              border: '1px solid color-mix(in srgb, var(--teal-5) 20%, var(--border))',
-              borderRadius: 'var(--r-sm)',
-              fontFamily: 'var(--ff-body)', fontSize: '10.5px', color: 'var(--ink-4)',
-              display: 'flex', alignItems: 'center', gap: '5px',
-            }}>
-              <i className="ti ti-info-circle" style={{ color:'var(--teal-5)', fontSize:'11px' }}/>
-              Nhấn vào tên feature để xem giải thích chi tiết
-            </div>
-          </div>
-        )}
       </div>
     );
   }
@@ -698,8 +645,16 @@
   /* ── Center Panel ── */
   function PredictionPanel({ stations, selectedStation, onResult, onShowToast, onSelectStation }) {
     const DEMO_DATE = '2020-03-15';
-    const [station, setStation]   = useState('');
-    const [date,    setDate]      = useState(DEMO_DATE);
+    const FORM_STORAGE_KEY = 'saltyseq.prediction.form';
+    const readSavedForm = () => {
+      try {
+        return JSON.parse(localStorage.getItem(FORM_STORAGE_KEY) || '{}');
+      } catch {
+        return {};
+      }
+    };
+    const [station, setStation]   = useState(() => readSavedForm().station || '');
+    const [date,    setDate]      = useState(() => readSavedForm().date || DEMO_DATE);
     const [features, setFeatures] = useState({});
     const [result,  setResult]    = useState(null);
     const [loading, setLoading]   = useState(false);
@@ -712,8 +667,17 @@
     useEffect(() => { onResult && onResult(result, station); }, [result]);
 
     useEffect(() => {
-      if (stations.length && !station) setStation(stations[0].station_id);
-    }, [stations]);
+      if (!stations.length) return;
+      const stationExists = stations.some(s => s.station_id === station);
+      if (!station || !stationExists) setStation(selectedStation || stations[0].station_id);
+    }, [stations, station, selectedStation]);
+
+    useEffect(() => {
+      if (!station && !date) return;
+      try {
+        localStorage.setItem(FORM_STORAGE_KEY, JSON.stringify({ station, date }));
+      } catch {}
+    }, [station, date]);
 
     useEffect(() => {
       if (!selectedStation || selectedStation === station) return;
