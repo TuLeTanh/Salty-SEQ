@@ -41,13 +41,13 @@
     );
   }
 
-  /* ── NAV ITEMS: thêm 'features' giữa 'predict' và 'map' ── */
+  /* ── NAV ITEMS ── */
   const NAV_ITEMS = [
     { id:'predict',  icon:'ti-chart-histogram', label:'Dự báo'        },
+    { id: 'recommendations', label: 'Khuyến nghị', icon: 'ti-clipboard-list' },
     { id:'features', icon:'ti-database-search', label:'Đặc trưng'     },
     { id:'map',      icon:'ti-map-2',           label:'Bản đồ'        },
-    { id:'about',    icon:'ti-info-circle',      label:'Về dự án'     },
-    { id: 'recommendations', label: 'Khuyến nghị', icon: 'ti-clipboard-list' }
+    { id:'about',    icon:'ti-info-circle',      label:'Về dự án'     }
   ];
 
   function Header({ pipeStatus, page, onSetPage }) {
