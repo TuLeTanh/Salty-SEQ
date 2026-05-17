@@ -270,6 +270,73 @@
     },
   ];
 
+  function addFeature(groupId, feature) {
+    const group = FEATURE_GROUPS_DATA.find(g => g.id === groupId);
+    if (!group || group.features.some(f => f.key === feature.key)) return;
+    group.features.push({
+      importance: null,
+      rank: null,
+      detail: `${feature.label} là một biến trong bộ 46 feature đầu vào. Giá trị này được lấy từ merged_final.csv theo đúng trạm và ngày đang chọn để phục vụ dự báo XGBoost.`,
+      danger: feature.danger || 'Giá trị bất thường hoặc lệch mạnh so với chuỗi lịch sử của cùng trạm cần được kiểm tra khi truy vết dự báo.',
+      tip: feature.tip || 'Dùng cùng các feature cùng nhóm để giải thích vì sao xác suất stress tăng hoặc giảm trong ngày quan trắc.',
+      ...feature,
+    });
+  }
+
+  [
+    {
+      group: 'vegetation',
+      items: [
+        ['ndvi_gap_days', 'NDVI gap days', '[ngày]', 'ti-cloud-off', 'Số ngày thiếu quan sát NDVI gần nhất', 'Cho biết độ trễ hoặc khoảng trống dữ liệu vệ tinh. Gap dài làm tín hiệu NDVI kém cập nhật hơn.'],
+        ['lst_7d_avg', 'LST 7d avg', '[°C]', 'ti-temperature-sun', 'Nhiệt độ bề mặt trung bình 7 ngày', 'Làm mượt tín hiệu nhiệt bề mặt để thấy stress nhiệt kéo dài thay vì nhiễu từng ngày.'],
+        ['ndvi_lag_3', 'NDVI lag-3', '[-1 → 1]', 'ti-history-toggle', 'NDVI ba ngày trước', 'Giúp mô hình thấy xu hướng suy giảm hoặc phục hồi ngắn hạn của thảm thực vật.'],
+        ['ndvi_lag_7', 'NDVI lag-7', '[-1 → 1]', 'ti-history', 'NDVI bảy ngày trước', 'So sánh sức khỏe cây hiện tại với một tuần trước để phát hiện stress tích lũy.'],
+        ['ndvi_7d_median', 'NDVI 7d median', '[-1 → 1]', 'ti-math-function', 'Trung vị NDVI trong 7 ngày', 'Ít nhạy với outlier hơn trung bình, hữu ích khi ảnh vệ tinh có nhiễu mây hoặc điểm bất thường.'],
+      ],
+    },
+    {
+      group: 'salinity',
+      items: [
+        ['salinity_7d_avg_lag1', 'Salinity 7d avg lag-1', '[PSU]', 'ti-history', 'Độ mặn trung bình 7 ngày ở bước trước', 'Bổ sung ký ức ngắn hạn về nền mặn để mô hình nhận ra mặn đang duy trì hay vừa đổi pha.'],
+        ['salinity_precip_ratio', 'Salinity/precip ratio', '[ratio]', 'ti-divide', 'Tỷ lệ giữa độ mặn và lượng mưa', 'Chỉ số tổng hợp cho thấy mưa có đủ pha loãng mặn hay không. Ratio cao nghĩa là mặn áp đảo tác dụng rửa mặn.'],
+      ],
+    },
+    {
+      group: 'climate',
+      items: [
+        ['temp_min', 'Nhiệt độ min', '[°C]', 'ti-temperature-minus', 'Nhiệt độ thấp nhất trong ngày', 'Nền nhiệt ban đêm cao làm cây khó hồi phục sau stress nhiệt ban ngày.'],
+        ['radiation', 'Bức xạ', '[MJ/m²]', 'ti-sun', 'Bức xạ mặt trời trong ngày', 'Bức xạ cao làm tăng bốc thoát hơi nước, đặc biệt nguy hiểm khi đất thiếu ẩm.'],
+        ['wind_max', 'Gió max', '[m/s]', 'ti-wind', 'Tốc độ gió lớn nhất', 'Gió mạnh làm tăng bốc hơi nước mặt ruộng và có thể kéo mặn sâu hơn trong kênh rạch.'],
+        ['temp_7d_avg', 'Nhiệt độ 7d avg', '[°C]', 'ti-chart-line', 'Nhiệt độ trung bình 7 ngày', 'Thể hiện nền nhiệt kéo dài, giúp phân biệt một ngày nóng đơn lẻ với đợt nóng thật sự.'],
+        ['precip_15d_sum', 'Mưa 15d sum', '[mm]', 'ti-cloud-rain', 'Tổng mưa 15 ngày', 'Đo khả năng bổ sung nước ngọt trong nửa tháng gần nhất.'],
+        ['precip_30d_sum', 'Mưa 30d sum', '[mm]', 'ti-cloud-rain', 'Tổng mưa 30 ngày', 'Đại diện nguồn nước ngọt tích lũy theo tháng, quan trọng cho mùa khô.'],
+      ],
+    },
+    {
+      group: 'soil',
+      items: [
+        ['soil_moisture_deep', 'SM deep', '[m³/m³]', 'ti-droplet', 'Độ ẩm đất tầng sâu', 'Phản ánh nguồn nước vùng rễ sâu, ổn định hơn tầng mặt và hữu ích khi hạn kéo dài.'],
+        ['soil_moisture_7d_avg', 'Soil moisture 7d avg', '[m³/m³]', 'ti-chart-line', 'Độ ẩm đất trung bình 7 ngày', 'Làm mượt độ ẩm đất để thấy tình trạng thiếu nước kéo dài.'],
+        ['moisture_deficit', 'Moisture deficit', '[index]', 'ti-bucket-droplet', 'Mức thiếu hụt ẩm hiện tại', 'Chỉ số tổng hợp giữa nhu cầu nước và lượng nước sẵn có trong đất.'],
+        ['moisture_deficit_7d', 'Moisture deficit 7d', '[index]', 'ti-chart-area-line', 'Thiếu hụt ẩm tích lũy 7 ngày', 'Cho biết cây đã chịu thiếu nước trong bao lâu, không chỉ thiếu ở một thời điểm.'],
+        ['soil_moisture_tendency', 'Soil moisture tendency', '[Δ/ngày]', 'ti-trending-down', 'Xu hướng biến động độ ẩm đất', 'Giá trị âm cho thấy đất đang khô dần, làm nguy cơ stress tăng khi đi cùng độ mặn cao.'],
+      ],
+    },
+    {
+      group: 'location',
+      items: [
+        ['month', 'Tháng', '[1–12]', 'ti-calendar-month', 'Tháng trong năm', 'Mã hóa mùa vụ theo tháng, giúp mô hình nhận biết mùa khô và mùa mưa.'],
+        ['week', 'Tuần trong năm', '[0–53]', 'ti-calendar-week', 'Tuần quan trắc trong năm', 'Bổ sung độ phân giải thời gian mịn hơn tháng để theo dõi diễn biến mùa khô.'],
+        ['month_sin', 'Month sin', '[-1 → 1]', 'ti-wave-sine', 'Mã hóa chu kỳ tháng bằng sin', 'Giữ tính tuần hoàn của thời gian: tháng 12 và tháng 1 nằm gần nhau trên vòng mùa vụ.'],
+        ['month_cos', 'Month cos', '[-1 → 1]', 'ti-wave-sine', 'Mã hóa chu kỳ tháng bằng cos', 'Kết hợp với month_sin để mô hình hiểu mùa vụ là chu kỳ khép kín thay vì số tuyến tính.'],
+      ],
+    },
+  ].forEach(group => {
+    group.items.forEach(([key, label, unit, icon, short, desc]) => {
+      addFeature(group.group, { key, label, unit, icon, short, desc });
+    });
+  });
+
   /* anchor map */
   const FEATURE_MAP = {};
   FEATURE_GROUPS_DATA.forEach(g => {
@@ -811,7 +878,7 @@
               <i className="ti ti-database-search" style={{ color: 'var(--teal-5)' }} />
               Đặc trưng đầu vào
               <span className="fp-hero-badge">
-                {totalFeatures} features · 4 nhóm
+                {totalFeatures} features · {FEATURE_GROUPS_DATA.length} nhóm
               </span>
             </h1>
             <p className="fp-hero-sub">

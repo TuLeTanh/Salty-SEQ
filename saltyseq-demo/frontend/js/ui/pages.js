@@ -96,9 +96,9 @@
 
           {/* Legend */}
           <div style={{ display:'flex', flexDirection:'column', gap:'6px', marginBottom:'14px' }}>
-            {[['#0FA860','Thấp (< 5%)', 'Nguy cơ thấp, cây khỏe'],
-              ['#C48020','Vừa (5–15%)', 'Theo dõi thường xuyên'],
-              ['#C82020','Cao (> 15%)', 'Cần can thiệp gấp']].map(([c,l,d]) => (
+            {[['#0FA860','Thấp (<= 30%)', 'Nguy cơ thấp, cây khỏe'],
+              ['#C48020','Vừa (30–50%)', 'Theo dõi thường xuyên'],
+              ['#C82020','Cao (> 50%)', 'Cần can thiệp gấp']].map(([c,l,d]) => (
               <div key={l} style={{ display:'flex', alignItems:'center', gap:'8px' }}>
                 <div style={{ width:'10px', height:'10px', borderRadius:'50%', background:c, flexShrink:0 }}/>
                 <div>
@@ -126,12 +126,6 @@
                   <div className="stn-name">{s.name}</div>
                   <div className="stn-meta">{s.distance_to_estuary_km} km · cửa biển</div>
                 </div>
-                <span className="stn-rate" style={{
-                  background:`color-mix(in srgb, ${col} 12%, white)`,
-                  color:col, border:`1px solid color-mix(in srgb, ${col} 30%, white)`,
-                }}>
-                  {(rate*100).toFixed(0)}%
-                </span>
               </div>
             );
           })}
@@ -269,22 +263,23 @@
 
         {/* Hero banner */}
         <div style={{
-          position:'relative', height:'220px', overflow:'hidden',
+          position:'relative', height:'260px', overflow:'hidden',
           display:'flex', alignItems:'center',
+          background:'#193018',
         }}>
           <img
-            src="./assets/hero-rice.jpg"
-            alt="Rice field"
+            src="./assets/crop-stress.jpg"
+            alt="Cánh đồng cây trồng tại ĐBSCL"
             style={{
               position:'absolute', inset:0, width:'100%', height:'100%',
-              objectFit:'cover', objectPosition:'center',
-              filter:'brightness(.55) saturate(.85)',
+              objectFit:'cover', objectPosition:'center 58%',
+              filter:'brightness(.78) saturate(1.08)',
             }}
             onError={e => { e.target.style.display='none'; }}
           />
           <div style={{
             position:'absolute', inset:0,
-            background:'linear-gradient(90deg, rgba(10,30,10,.75) 0%, rgba(10,30,10,.3) 60%, transparent 100%)',
+            background:'linear-gradient(90deg, rgba(8,26,10,.68) 0%, rgba(18,48,20,.32) 48%, rgba(18,48,20,.08) 100%)',
           }}/>
           <div style={{ position:'relative', padding:'0 48px', maxWidth:'700px' }}>
             <div style={{ fontFamily:'var(--ff-display)', fontSize:'32px', color:'#E8C870', textShadow:'0 2px 16px rgba(0,0,0,.5)', lineHeight:1.2, marginBottom:'8px' }}>
@@ -348,7 +343,7 @@
               borderRadius:'var(--r-md)', fontFamily:'var(--ff-body)', fontSize:'12px', color:'var(--ink-3)',
               display:'flex', gap:'20px', flexWrap:'wrap',
             }}>
-              <span><strong style={{ color:'var(--ink-2)' }}>Ngưỡng rủi ro:</strong> Cảnh báo ≥5% · Nguy hiểm ≥15%</span>
+              <span><strong style={{ color:'var(--ink-2)' }}>Ngưỡng rủi ro:</strong> Cảnh báo &gt;30% · Nguy hiểm &gt;50%</span>
               <span><strong style={{ color:'var(--ink-2)' }}>Scale pos weight:</strong> 8.946 (class imbalance ~10% positive)</span>
               <span><strong style={{ color:'var(--ink-2)' }}>Train/Test split:</strong> ≤ 2022-12-31 / 2023-01-01 → 2025</span>
               <span><strong style={{ color:'var(--ink-2)' }}>Features:</strong> 46 chiều đa nguồn</span>

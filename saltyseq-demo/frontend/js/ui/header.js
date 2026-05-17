@@ -1,7 +1,5 @@
 /* ── Header + Toast ── */
 (function () {
-  const { useState } = React;
-
   /* Inline SVG rice stalk decoration */
   function RiceIcon({ size = 22, color = '#E8C870' }) {
     return (
@@ -52,17 +50,10 @@
     { id: 'recommendations', label: 'Khuyến nghị', icon: 'ti-clipboard-list' }
   ];
 
-  function Header({ pipeStatus, onTriggerPipeline, page, onSetPage }) {
-    const [running, setRunning] = useState(false);
+  function Header({ pipeStatus, page, onSetPage }) {
     const state   = pipeStatus?.status || 'never';
     const stateVI = { success:'Hoạt động', running:'Đang chạy', failed:'Lỗi', never:'Chờ' };
     const lastRun = pipeStatus?.last_run?.split('T')[0];
-
-    async function handleRun() {
-      setRunning(true);
-      await onTriggerPipeline();
-      setTimeout(() => setRunning(false), 3500);
-    }
 
     return (
       <header className="hdr">
@@ -98,33 +89,17 @@
         <div className="hdr-right">
           {/* Pipeline status */}
           <div className="pipe-pill">
-            <div className={`sdot ${running ? 'running' : state}`}/>
+            <div className={`sdot ${state}`}/>
             <span>Pipeline:&nbsp;
               <strong style={{ color:'#E8F8D0' }}>
-                {running ? 'Kích hoạt…' : stateVI[state]}
+                {stateVI[state]}
               </strong>
             </span>
-            {lastRun && !running && (
+            {lastRun && (
               <span style={{ fontFamily:'var(--ff-mono)', fontSize:'10.5px', opacity:.6 }}>
                 {lastRun}
               </span>
             )}
-            <button
-              style={{
-                marginLeft:'4px', padding:'3px 9px', fontSize:'11px',
-                background:'rgba(255,255,255,.10)', color:'#C8F0A0',
-                border:'1px solid rgba(255,255,255,.15)', borderRadius:'5px',
-                cursor:'pointer', fontFamily:'var(--ff-body)', fontWeight:700,
-                display:'flex', alignItems:'center', gap:'4px',
-                transition:'background .15s',
-              }}
-              onClick={handleRun}
-              disabled={running}
-              onMouseOver={e => e.currentTarget.style.background='rgba(255,255,255,.18)'}
-              onMouseOut={e => e.currentTarget.style.background='rgba(255,255,255,.10)'}
-            >
-              <i className="ti ti-player-play ti-sm"/> Run
-            </button>
           </div>
         </div>
       </header>

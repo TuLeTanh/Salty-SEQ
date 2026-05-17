@@ -1,5 +1,6 @@
 import json
 import logging
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
@@ -7,6 +8,7 @@ logger = logging.getLogger(__name__)
 
 MODELS_DIR = Path(__file__).parent / "models"
 DATA_DIR = Path(__file__).parent / "data"
+_TRAIN_END_DATE = "2022-12-31"
 
 _FALLBACK_PATTERNS: list[dict] = [
     {
@@ -62,37 +64,119 @@ def load_patterns() -> dict:
     }
 
 
-def _label_salinity(psu: float) -> str:
-    if psu < 2:
+def _normalize_station_id(df):
+    if "station_id" not in df.columns and "location_id" in df.columns:
+        return df.rename(columns={"location_id": "station_id"})
+    return df
+
+
+def _safe_float(value, default: float | None = None) -> float | None:
+    try:
+        if value is None:
+            return default
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+@lru_cache(maxsize=1)
+def _load_dataframe():
+    import pandas as pd
+
+    csv_path = DATA_DIR / "merged_final.csv"
+    df = _normalize_station_id(pd.read_csv(csv_path))
+    if "date" in df.columns:
+        df["date"] = pd.to_datetime(df["date"], errors="coerce")
+    return df
+
+
+@lru_cache(maxsize=1)
+def _compute_token_stats() -> dict:
+    df = _load_dataframe()
+    train_df = df
+    if "date" in df.columns:
+        train_df = df[df["date"] <= _TRAIN_END_DATE]
+        if train_df.empty:
+            train_df = df
+
+    def _quantiles(series, q1=0.33, q2=0.66):
+        s = series.replace([float("inf"), float("-inf")], float("nan")).dropna()
+        if s.empty:
+            return None, None
+        return float(s.quantile(q1)), float(s.quantile(q2))
+
+    def _quantile(series, q=0.5):
+        s = series.replace([float("inf"), float("-inf")], float("nan")).dropna()
+        if s.empty:
+            return None
+        return float(s.quantile(q))
+
+    stats = {
+        "sal_q1": None,
+        "sal_q2": None,
+        "soil_q50": None,
+        "temp_q1": None,
+        "temp_q2": None,
+        "rain_p80": 0.0,
+        "temp_col": "temp_mean" if "temp_mean" in train_df.columns else "lst",
+    }
+
+    if "salinity_psu" in train_df.columns:
+        stats["sal_q1"], stats["sal_q2"] = _quantiles(train_df["salinity_psu"], 0.33, 0.66)
+    if "soil_moisture_surface" in train_df.columns:
+        stats["soil_q50"] = _quantile(train_df["soil_moisture_surface"], 0.50)
+    if stats["temp_col"] in train_df.columns:
+        stats["temp_q1"], stats["temp_q2"] = _quantiles(train_df[stats["temp_col"]], 0.33, 0.66)
+    if "precipitation" in train_df.columns:
+        non_zero = train_df.loc[train_df["precipitation"] > 0, "precipitation"]
+        stats["rain_p80"] = float(non_zero.quantile(0.80)) if not non_zero.empty else 0.0
+
+    return stats
+
+
+def _label_salinity(psu: float, q1: float | None, q2: float | None) -> str:
+    if q1 is None or q2 is None:
+        return "Salt_Mid"
+    if psu < q1:
         return "Salt_Low"
-    if psu < 4:
-        return "Salt_Mod"
+    if psu < q2:
+        return "Salt_Mid"
     return "Salt_High"
 
 
-def _label_moisture(sm: float) -> str:
-    return "Soil_Dry" if sm < 0.25 else "Soil_Wet"
+def _label_moisture(sm: float, q50: float | None) -> str:
+    threshold = q50 if q50 is not None else 0.25
+    return "Soil_Dry" if sm < threshold else "Soil_Wet"
 
 
-def _label_stress(css: float) -> str:
-    if css < 0.4:
-        return "Plant_Safe"
-    if css < 0.7:
-        return "Plant_Warning"
-    return "Plant_DANGER"
+def _label_temp(temp: float, q1: float | None, q2: float | None) -> str:
+    if q1 is None or q2 is None:
+        return "Temp_Mild"
+    if temp < q1:
+        return "Temp_Cool"
+    if temp < q2:
+        return "Temp_Mild"
+    return "Temp_Hot"
+
+
+def _label_rain(precip: float, p80: float) -> str:
+    if precip <= 0:
+        return "Rain_None"
+    return "Rain_Light" if precip < max(p80, 1e-6) else "Rain_Heavy"
 
 
 def get_state(
     salinity_psu: float,
     soil_moisture_surface: float,
-    crop_stress_score: Optional[float] = None,
+    temp_value: float,
+    precipitation: float,
+    stats: dict,
 ) -> str:
-    s = _label_salinity(salinity_psu)
-    m = _label_moisture(soil_moisture_surface)
-    if crop_stress_score is None:
-        crop_stress_score = min((salinity_psu / 32.0) * 0.8, 1.0)
-    p = _label_stress(crop_stress_score)
-    return f"{s}|{m}|{p}"
+    s = _label_salinity(salinity_psu, stats.get("sal_q1"), stats.get("sal_q2"))
+    m = _label_moisture(soil_moisture_surface, stats.get("soil_q50"))
+    t = _label_temp(temp_value, stats.get("temp_q1"), stats.get("temp_q2"))
+    r = _label_rain(precipitation, stats.get("rain_p80", 0.0))
+    return f"{s}|{m}|{t}|{r}"
 
 
 def contains_pattern(sequence: list[str], pattern: list[str]) -> bool:
@@ -100,21 +184,26 @@ def contains_pattern(sequence: list[str], pattern: list[str]) -> bool:
     return all(state in it for state in pattern)
 
 
-def get_history_sequence(station_id: str, date_str: str, data_df) -> list[str]:
+def get_history_sequence(station_id: str, date_str: str, data_df, lookback: int = 14) -> list[str]:
     import pandas as pd
 
     station_df = data_df[data_df["station_id"] == station_id].copy()
     station_df["date"] = pd.to_datetime(station_df["date"])
     query_date = pd.to_datetime(date_str)
-    window = station_df[station_df["date"] < query_date].sort_values("date").tail(14)
+    window = station_df[station_df["date"] < query_date].sort_values("date").tail(lookback)
+
+    stats = _compute_token_stats()
+    temp_col = stats.get("temp_col", "temp_mean")
 
     states = []
     for _, row in window.iterrows():
-        sal = float(row.get("salinity_psu", 5.0) or 5.0)
-        sm = float(row.get("soil_moisture_surface", 0.3) or 0.3)
-        is_stress = int(row.get("is_stress_event", 0) or 0)
-        css = 0.8 if is_stress else None
-        states.append(get_state(sal, sm, css))
+        sal = _safe_float(row.get("salinity_psu"), 5.0) or 5.0
+        sm = _safe_float(row.get("soil_moisture_surface"), 0.3) or 0.3
+        temp_val = _safe_float(row.get(temp_col), None)
+        if temp_val is None and temp_col != "lst":
+            temp_val = _safe_float(row.get("lst"), 0.0)
+        precip = _safe_float(row.get("precipitation"), 0.0) or 0.0
+        states.append(get_state(sal, sm, temp_val or 0.0, precip, stats))
     return states
 
 
@@ -139,7 +228,7 @@ def match_patterns(station_id: str, date_str: str, top_k: int = 5) -> list[dict]
 
     try:
         import pandas as pd
-        df = pd.read_csv(csv_path)
+        df = _load_dataframe()
         sequence = get_history_sequence(station_id, date_str, df)
     except Exception as e:
         logger.warning("Could not build SPM sequence: %s", e)
@@ -185,3 +274,21 @@ def match_patterns(station_id: str, date_str: str, top_k: int = 5) -> list[dict]
     maximal_matched.sort(key=lambda x: (x["type"] == "danger", x["support"]), reverse=True)
 
     return maximal_matched if maximal_matched else _FALLBACK_PATTERNS[:top_k]
+
+
+def build_spm_sequence_string(station_id: str, date_str: str, lookback: int = 3) -> str:
+    csv_path = DATA_DIR / "merged_final.csv"
+    if not csv_path.exists():
+        return ""
+
+    try:
+        import pandas as pd
+        df = _load_dataframe()
+        sequence = get_history_sequence(station_id, date_str, df, lookback=lookback)
+    except Exception as e:
+        logger.warning("Could not build SPM sequence: %s", e)
+        return ""
+
+    if len(sequence) < lookback:
+        return ""
+    return " -> ".join(sequence[-lookback:])

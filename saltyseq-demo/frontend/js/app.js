@@ -154,7 +154,14 @@
 
     function renderPage() {
       if (page === 'recommendations') {
-        return <MS.RecommendationsPage stations={stations} currentResult={result} selectedStation={selected} />;
+        return (
+          <MS.RecommendationsPage
+            stations={stations}
+            currentResult={result}
+            selectedStation={selected}
+            currentPredictions={sessionPredictions}
+          />
+        );
       }
       if (page === 'features') {
         return (

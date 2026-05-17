@@ -170,6 +170,26 @@
           </div>
         )}
 
+        {station._has_prediction && !station._is_current && (
+          <div
+            style={{
+              fontSize: '11px',
+              color: 'var(--green-5)',
+              background: 'color-mix(in srgb, var(--green-5) 8%, var(--surface))',
+              padding: '4px 8px',
+              borderRadius: 'var(--r-sm)',
+              marginBottom: '10px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              border: '1px solid var(--border)',
+            }}
+          >
+            <i className="ti ti-activity" style={{ fontSize: '12px' }} />
+            Đã đồng bộ kết quả dự báo trong phiên
+          </div>
+        )}
+
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           {actions.map((action, index) => (
             <div
@@ -193,7 +213,7 @@
     );
   }
 
-  function RecommendationsPage({ stations, currentResult, selectedStation }) {
+  function RecommendationsPage({ stations, currentResult, selectedStation, currentPredictions = {} }) {
     const [filter, setFilter] = useState('all');
     const [stationFilter, setStationFilter] = useState('all');
     const [maxDistance, setMaxDistance] = useState(50);
@@ -205,16 +225,19 @@
       let apiActions = null;
       let isCurrent = false;
 
-      if (currentResult && station.station_id === selectedStation) {
-        const label = (currentResult.label || '').toLowerCase();
+      const prediction = currentPredictions[station.station_id]
+        || (currentResult && station.station_id === selectedStation ? currentResult : null);
+
+      if (prediction) {
+        const label = (prediction.label || '').toLowerCase();
         if (label === 'danger') level = 'danger';
         else if (label === 'warning') level = 'medium';
         else level = 'safe';
 
-        if (currentResult.recommendations) {
-          apiActions = currentResult.recommendations;
+        if (prediction.recommendations) {
+          apiActions = prediction.recommendations;
         }
-        isCurrent = true;
+        isCurrent = station.station_id === selectedStation;
       }
 
       return {
@@ -222,6 +245,7 @@
         _level: level,
         _api_actions: apiActions,
         _is_current: isCurrent,
+        _has_prediction: Boolean(prediction),
         _needs_action: level !== 'safe',
       };
     });

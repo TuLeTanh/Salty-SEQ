@@ -7,6 +7,8 @@ from typing import Optional
 import numpy as np
 
 MODELS_DIR = Path(__file__).parent / "models"
+DATA_DIR = Path(__file__).parent / "data"
+USE_GRU = False
 
 FEATURE_COLUMNS: list[str] = [
     "lat", "lon", "distance_to_estuary_km", "ndvi", "lst", "ndvi_gap_days",
@@ -37,6 +39,48 @@ _FEATURE_TOP10_BASE: list[dict] = [
 
 
 @lru_cache(maxsize=1)
+def _fit_scaler_from_csv(cols: tuple[str, ...]):
+    """Fallback for legacy pickle artifacts that fail under newer Python runtimes."""
+    csv_path = DATA_DIR / "merged_final.csv"
+    if not csv_path.exists():
+        return None
+
+    try:
+        import pandas as pd
+        from sklearn.preprocessing import StandardScaler
+
+        df = pd.read_csv(csv_path)
+        if "date" in df.columns:
+            dates = pd.to_datetime(df["date"], errors="coerce")
+            train_df = df.loc[dates <= pd.Timestamp("2022-12-31")].copy()
+            if not train_df.empty:
+                df = train_df
+
+        available = [c for c in cols if c in df.columns]
+        if len(available) != len(cols):
+            return None
+
+        X = df[list(cols)].apply(pd.to_numeric, errors="coerce")
+        X = X.ffill().bfill().fillna(X.median(numeric_only=True)).fillna(0.0)
+        scaler = StandardScaler()
+        scaler.fit(X.to_numpy(dtype=float))
+        return scaler
+    except Exception:
+        return None
+
+
+def _load_feature_columns(cols_path: Path) -> list[str]:
+    if cols_path.exists():
+        try:
+            cols = json.loads(cols_path.read_text(encoding="utf-8"))
+            if isinstance(cols, list) and cols:
+                return cols
+        except Exception:
+            pass
+    return FEATURE_COLUMNS
+
+
+@lru_cache(maxsize=1)
 def load_artifacts() -> tuple:
     """Return (model, scaler, feature_columns). model=None when file absent."""
     model_path = MODELS_DIR / "xgboost_model.json"
@@ -53,6 +97,35 @@ def load_artifacts() -> tuple:
     except Exception:
         return None, None, FEATURE_COLUMNS
 
+    cols = _load_feature_columns(cols_path)
+    scaler = None
+    if scaler_path.exists():
+        try:
+            with open(scaler_path, "rb") as f:
+                scaler = pickle.load(f)
+        except Exception:
+            scaler = _fit_scaler_from_csv(tuple(cols))
+
+    return model, scaler, cols
+
+
+@lru_cache(maxsize=1)
+def load_gru_artifacts() -> tuple:
+    """Return (model, scaler, feature_columns, lookback). model=None when file absent."""
+    model_path = MODELS_DIR / "gru_model.pt"
+    scaler_path = MODELS_DIR / "gru_scaler.pkl"
+    cols_path = MODELS_DIR / "gru_feature_columns.json"
+    meta_path = MODELS_DIR / "gru_meta.json"
+
+    if not model_path.exists():
+        return None, None, FEATURE_COLUMNS, 1
+
+    try:
+        import torch
+        import torch.nn as nn
+    except Exception:
+        return None, None, FEATURE_COLUMNS, 1
+
     scaler = None
     if scaler_path.exists():
         try:
@@ -68,10 +141,86 @@ def load_artifacts() -> tuple:
         except Exception:
             pass
 
-    return model, scaler, cols
+    lookback = 1
+    meta = {}
+    if meta_path.exists():
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            lookback = int(meta.get("lookback", 1))
+        except Exception:
+            lookback = 1
+
+    def _build_model(input_size, hidden_size=64, dropout=0.1):
+        class GRUClassifier(nn.Module):
+            def __init__(self, input_size, hidden_size, dropout):
+                super().__init__()
+                self.gru = nn.GRU(input_size, hidden_size, batch_first=True)
+                self.head = nn.Sequential(
+                    nn.Dropout(dropout),
+                    nn.Linear(hidden_size, 32),
+                    nn.ReLU(),
+                    nn.Dropout(dropout),
+                    nn.Linear(32, 16),
+                    nn.ReLU(),
+                    nn.Dropout(dropout),
+                    nn.Linear(16, 1)
+                )
+
+            def forward(self, x):
+                out, _ = self.gru(x)
+                out = out[:, -1, :]
+                return self.head(out)
+
+        return GRUClassifier(input_size, hidden_size, dropout)
+
+    payload = torch.load(model_path, map_location="cpu")
+    input_size = int(payload.get("input_size", len(cols)))
+    hidden_size = int(payload.get("hidden_size", 64))
+    dropout = float(payload.get("dropout", 0.1))
+
+    model = _build_model(input_size, hidden_size, dropout)
+    model.load_state_dict(payload["state_dict"])
+    model.eval()
+
+    return model, scaler, cols, lookback
+
+
+def predict_gru(features: dict) -> float | None:
+    model, scaler, cols, lookback = load_gru_artifacts()
+    if model is None:
+        return None
+
+    try:
+        import torch
+    except Exception:
+        return None
+
+    row = np.array([[features.get(c, np.nan) for c in cols]], dtype=float)
+    row = np.where(np.isnan(row), 0.0, row)
+
+    if scaler is not None:
+        row = scaler.transform(row)
+
+    steps = max(int(lookback), 1)
+    if steps == 1:
+        seq = row.reshape(1, 1, -1)
+    else:
+        # Repeat the current row when the lookback window is larger than 1.
+        seq = np.repeat(row, steps, axis=0).reshape(1, steps, -1)
+
+    x = torch.tensor(seq, dtype=torch.float32)
+    with torch.no_grad():
+        logits = model(x)
+        prob = torch.sigmoid(logits).item()
+    return float(prob)
 
 
 def predict(features: dict) -> dict:
+    if USE_GRU:
+        prob = predict_gru(features)
+        if prob is not None:
+            return {"probability": prob, "mock": False}
+
     model, scaler, cols = load_artifacts()
 
     if model is None:
@@ -107,6 +256,26 @@ def get_label_and_confidence(probability: float) -> tuple[str, str]:
         label = "SAFE"
         confidence = "HIGH" if probability <= 0.20 else "MEDIUM"
     return label, confidence
+
+
+def get_confidence_detail(probability: float, label: str, confidence: str, mock: bool = False) -> dict:
+    percent = round(probability * 100, 2)
+    if mock:
+        summary = "Đang ở Demo Mode, độ tin cậy chỉ phản ánh công thức mô phỏng chứ không phải model thật."
+    elif confidence == "HIGH":
+        summary = f"Mô hình cho tín hiệu {label} rõ ràng với xác suất {percent:.2f}%."
+    elif label == "WARNING":
+        summary = f"Xác suất {percent:.2f}% nằm trong vùng chuyển tiếp, nên theo dõi thêm dữ liệu các ngày kế tiếp."
+    else:
+        summary = f"Xác suất {percent:.2f}% chưa cách xa ngưỡng cảnh báo, nên xem cùng SPM và feature drivers."
+
+    return {
+        "summary": summary,
+        "probability_percent": percent,
+        "label": label,
+        "confidence": confidence,
+        "mock": mock,
+    }
 
 
 def get_feature_top10(features: dict) -> list[dict]:

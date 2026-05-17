@@ -5,7 +5,7 @@
   /* ═══════════════════════════════════════════════════
      RISK NEEDLE GAUGE — speedometer style, semi-circle
      Left (0%) → Top (50%) → Right (100%)
-     3 colour zones: SAFE <5% | WARNING 5–15% | DANGER >15%
+    3 colour zones: SAFE <30% | WARNING 30-50% | DANGER >=50%
      Needle animates to probability position.
   ═══════════════════════════════════════════════════ */
   function CircularGauge({ probability, label, confidence, confidenceDetail }) {
@@ -61,16 +61,16 @@
 
           <path d={arc(0, 100)} fill="none" stroke="var(--surface-3)" strokeWidth={SW} strokeLinecap="round"/>
 
-          <path d={arc(0.5, 4.8)} fill="none" stroke="#0FA860" strokeWidth={SW - 6} strokeOpacity=".42" strokeLinecap="butt"/>
-          <path d={arc(5.2, 14.8)} fill="none" stroke="#C48020" strokeWidth={SW - 6} strokeOpacity=".50" strokeLinecap="butt"/>
-          <path d={arc(15.2, 99.5)} fill="none" stroke="#C82020" strokeWidth={SW - 6} strokeOpacity=".35" strokeLinecap="butt"/>
+          <path d={arc(0.5, 29.5)} fill="none" stroke="#0FA860" strokeWidth={SW - 6} strokeOpacity=".42" strokeLinecap="butt"/>
+          <path d={arc(30.5, 49.5)} fill="none" stroke="#C48020" strokeWidth={SW - 6} strokeOpacity=".50" strokeLinecap="butt"/>
+          <path d={arc(50.5, 99.5)} fill="none" stroke="#C82020" strokeWidth={SW - 6} strokeOpacity=".35" strokeLinecap="butt"/>
 
           {(([ix, iy], [ox, oy]) =>
             <line x1={ix} y1={iy} x2={ox} y2={oy}
               stroke="var(--ink-3)" strokeWidth="1.8" strokeDasharray="3 2" strokeLinecap="round"/>
-          )(pt(5, R - SW / 2 + 1), pt(5, R + SW / 2 + 10))}
+          )(pt(30, R - SW / 2 + 1), pt(30, R + SW / 2 + 10))}
 
-          {[0, 5, 15, 50, 100].map(pct => {
+          {[0, 30, 50, 100].map(pct => {
             const [ix, iy] = pt(pct, R - SW / 2 + 2);
             const [ox, oy] = pt(pct, R + SW / 2 + (pct === 0 || pct === 100 ? 8 : 5));
             return <line key={pct} x1={ix} y1={iy} x2={ox} y2={oy}
@@ -81,16 +81,16 @@
           <text x="10"     y={CY}    textAnchor="middle" dominantBaseline="middle" fontSize="9" fontFamily="JetBrains Mono, monospace" fill="var(--ink-4)">0</text>
           <text x={W - 10} y={CY}    textAnchor="middle" dominantBaseline="middle" fontSize="9" fontFamily="JetBrains Mono, monospace" fill="var(--ink-4)">100</text>
           {(([lx, ly]) =>
-            <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fontSize="9" fontFamily="JetBrains Mono, monospace" fill="var(--ink-4)">5</text>
-          )(pt(5, R + SW / 2 + 19))}
+            <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fontSize="9" fontFamily="JetBrains Mono, monospace" fill="var(--ink-4)">30</text>
+          )(pt(30, R + SW / 2 + 19))}
           {(([lx, ly]) =>
-            <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fontSize="9" fontFamily="JetBrains Mono, monospace" fill="var(--ink-4)">15</text>
-          )(pt(15, R + SW / 2 + 19))}
+            <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fontSize="9" fontFamily="JetBrains Mono, monospace" fill="var(--ink-4)">50</text>
+          )(pt(50, R + SW / 2 + 19))}
 
           <rect x="0" y={CY + 7} width={W} height="19" fill="var(--surface)" opacity=".96"/>
-          <text x={CX - 78} y={CY + 18} textAnchor="middle" fontSize="8" fontFamily="Nunito, sans-serif" fontWeight="800" fill="#0FA860" fillOpacity=".75">AN TOÀN &lt;5%</text>
-          <text x={CX}      y={CY + 18} textAnchor="middle" fontSize="8" fontFamily="Nunito, sans-serif" fontWeight="800" fill="#C48020" fillOpacity=".75">CẢNH BÁO 5-15%</text>
-          <text x={CX + 82} y={CY + 18} textAnchor="middle" fontSize="8" fontFamily="Nunito, sans-serif" fontWeight="800" fill="#C82020" fillOpacity=".75">NGUY HIỂM &gt;15%</text>
+          <text x={CX - 78} y={CY + 18} textAnchor="middle" fontSize="8" fontFamily="Nunito, sans-serif" fontWeight="800" fill="#0FA860" fillOpacity=".75">AN TOÀN &lt;=30%</text>
+          <text x={CX}      y={CY + 18} textAnchor="middle" fontSize="8" fontFamily="Nunito, sans-serif" fontWeight="800" fill="#C48020" fillOpacity=".75">CẢNH BÁO 30-50%</text>
+          <text x={CX + 82} y={CY + 18} textAnchor="middle" fontSize="8" fontFamily="Nunito, sans-serif" fontWeight="800" fill="#C82020" fillOpacity=".75">NGUY HIỂM &gt;50%</text>
 
           <line x1={CX} y1={CY} x2={nx} y2={ny} stroke={col} strokeWidth="10" strokeLinecap="round" strokeOpacity=".18"/>
           <line x1={CX} y1={CY} x2={nx} y2={ny} stroke={col} strokeWidth="3.2" strokeLinecap="round" filter="url(#ng-glow)"/>
@@ -126,7 +126,7 @@
         <div className="gauge-meta">
           <div className="gauge-stat">
             <span className="gauge-stat-label">Ngưỡng rủi ro</span>
-            <span className="gauge-stat-val">5% / 15%</span>
+            <span className="gauge-stat-val">30% / 50%</span>
           </div>
           <div className="gauge-divider"/>
           <div className="gauge-stat">
@@ -304,6 +304,14 @@
     sections.watchouts.forEach((d, i) => rows.push(['watchout', `${i + 1}.${d.feature}`, d.text]));
     sections.offsets.forEach((d, i) => rows.push(['mitigating_signal', `${i + 1}.${d.feature}`, d.text]));
     (result.recommendations || []).forEach((r, i) => rows.push(['recommendation', `${i + 1}`, r]));
+    (result.matched_patterns || []).forEach((p, i) => {
+      rows.push([
+        'spm_pattern',
+        `${i + 1}.${p.type || 'pattern'}`,
+        `${(p.pattern || []).join(' -> ')}; support=${p.support ?? ''}; support_pct=${p.support_pct ?? ''}`,
+      ]);
+    });
+    if (result.spm_sequence) rows.push(['spm_sequence', 'lookback', result.spm_sequence]);
     (result.feature_top10 || []).forEach((f, i) => rows.push(['feature_importance', `${i + 1}.${f.feature}`, `value=${f.value ?? ''}; gain=${f.importance}`]));
 
     Object.keys(features || {}).sort().forEach(k => {
@@ -324,6 +332,17 @@
     const sections = reportSections(result);
     const featureRows = (result.feature_top10 || []).slice(0, 10).map((f, i) => `
       <tr><td>#${i + 1}</td><td>${htmlEscape(f.feature)}</td><td>${htmlEscape(f.value ?? '')}</td><td>${htmlEscape(f.importance)}</td></tr>
+    `).join('');
+    const patternRows = (result.matched_patterns || []).map((p, i) => `
+      <tr>
+        <td>#${i + 1}</td>
+        <td>${htmlEscape((p.type || '').toUpperCase())}</td>
+        <td>${htmlEscape((p.pattern || []).join(' -> '))}</td>
+        <td>${htmlEscape(p.support_pct ?? '')}%</td>
+      </tr>
+    `).join('');
+    const inputRows = Object.keys(features || {}).sort().map(k => `
+      <tr><td>${htmlEscape(k)}</td><td>${htmlEscape(features?.[k] ?? '')}</td></tr>
     `).join('');
     const list = (items) => items.length
       ? `<ul>${items.map(x => `<li>${htmlEscape(x.text || x)}</li>`).join('')}</ul>`
@@ -373,8 +392,14 @@
         <h2>Tín hiệu cần theo dõi</h2>${list(sections.watchouts)}
         <h2>Tín hiệu giảm rủi ro</h2>${list(sections.offsets)}
         <h2>Khuyến nghị</h2>${list(result.recommendations || [])}
+        <h2>Chuỗi cảnh báo SPM</h2>
+        ${patternRows
+          ? `<table><thead><tr><th>Rank</th><th>Loại</th><th>Pattern</th><th>Support %</th></tr></thead><tbody>${patternRows}</tbody></table>`
+          : '<p class="muted">Không có pattern khớp.</p>'}
         <h2>Top feature importance</h2>
         <table><thead><tr><th>Rank</th><th>Feature</th><th>Value</th><th>Gain</th></tr></thead><tbody>${featureRows}</tbody></table>
+        <h2>46 thông số đầu vào</h2>
+        <table><thead><tr><th>Feature</th><th>Value</th></tr></thead><tbody>${inputRows}</tbody></table>
       </body></html>`);
     win.document.close();
     win.focus();
@@ -679,7 +704,9 @@
     const [result,  setResult]    = useState(null);
     const [loading, setLoading]   = useState(false);
     const [loadingD, setLoadingD] = useState(false);
-    const [acc, setAcc] = useState({ veg:true, sal:true, climate:false, soil:false });
+    const [acc, setAcc] = useState(() =>
+      Object.fromEntries(Object.keys(MS.FEATURE_GROUPS || {}).map(k => [k, true]))
+    );
     const resultRef = useRef(null);
 
     useEffect(() => { onResult && onResult(result, station); }, [result]);

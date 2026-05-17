@@ -128,16 +128,6 @@
                   {s.distance_to_estuary_km} km · cửa biển
                 </div>
               </div>
-              <span
-                className="stn-rate"
-                style={{
-                  background: `color-mix(in srgb, ${col} 12%, white)`,
-                  color: col,
-                  border: `1px solid color-mix(in srgb, ${col} 30%, white)`,
-                }}
-              >
-                {(rate * 100).toFixed(0)}%
-              </span>
             </div>
           );
         })}
@@ -171,7 +161,7 @@
           display:'flex', gap:'12px', justifyContent:'center',
           margin:'6px 0 10px', flexWrap:'wrap',
         }}>
-          {[['#0FA860','Thấp (<5%) / SAFE'],['#C48020','Vừa (5–15%) / WARNING'],['#C82020','Cao (>15%) / DANGER']].map(([c,l]) => (
+          {[['#0FA860','Thấp (<=30%) / SAFE'],['#C48020','Vừa (30–50%) / WARNING'],['#C82020','Cao (>50%) / DANGER']].map(([c,l]) => (
             <div key={l} style={{ display:'flex', alignItems:'center', gap:'5px', fontFamily:'var(--ff-body)', fontSize:'11px', color:'var(--ink-3)' }}>
               <div style={{ width:'9px', height:'9px', borderRadius:'50%', background:c, flexShrink:0 }}/>
               {l}

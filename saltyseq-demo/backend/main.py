@@ -11,9 +11,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend.database import init_db, save_prediction, get_history, delete_prediction, clear_history
-from backend.inference import load_artifacts, predict, get_label_and_confidence, get_feature_top10, generate_recommendations, generate_explanation
+from backend.inference import load_artifacts, predict, get_label_and_confidence, get_confidence_detail, get_feature_top10, generate_recommendations, generate_explanation
 from backend.scheduler import start_scheduler, get_pipeline_status, trigger_pipeline
-from backend.spm_explainer import match_patterns
+from backend.spm_explainer import match_patterns, build_spm_sequence_string
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -148,6 +148,15 @@ def _is_missing(value) -> bool:
         return False
 
 
+def _load_csv_data():
+    import pandas as pd
+    csv_path = DATA_DIR / "merged_final.csv"
+    df = pd.read_csv(csv_path)
+    if "station_id" not in df.columns and "location_id" in df.columns:
+        df = df.rename(columns={"location_id": "station_id"})
+    return df
+
+
 def _trend_default_features(station_id: str, date: str) -> dict:
     """Deterministic demo fallback used when merged_final.csv is unavailable."""
     features = _default_features(station_id, date)
@@ -225,8 +234,7 @@ def api_get_data(station_id: str, date: str) -> dict:
         return _default_features(station_id, date)
 
     try:
-        import pandas as pd
-        df = pd.read_csv(csv_path)
+        df = _load_csv_data()
         row = df[(df["station_id"] == station_id) & (df["date"] == date)]
         if row.empty:
             return _default_features(station_id, date)
@@ -263,8 +271,7 @@ def api_get_trends(date: str, days: int = 30, station_id: str | None = None) -> 
     csv_path = DATA_DIR / "merged_final.csv"
     if csv_path.exists():
         try:
-            import pandas as pd
-            df = pd.read_csv(csv_path)
+            df = _load_csv_data()
             df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.date
             df = df[
                 (df["station_id"].isin(station_ids))
@@ -316,9 +323,11 @@ def api_predict(req: PredictRequest) -> dict:
     mock = result["mock"]
 
     label, confidence = get_label_and_confidence(probability)
+    confidence_detail = get_confidence_detail(probability, label, confidence, mock)
     feature_top10 = get_feature_top10(req.features)
     explanation = generate_explanation(req.features, probability, label)
     matched_patterns = match_patterns(req.station_id, req.date)
+    spm_sequence = build_spm_sequence_string(req.station_id, req.date, lookback=3)
     recommendations = generate_recommendations(req.features, label)
 
     save_prediction({
@@ -336,9 +345,11 @@ def api_predict(req: PredictRequest) -> dict:
         "probability": probability,
         "label": label,
         "confidence": confidence,
+        "confidence_detail": confidence_detail,
         "threshold": 0.30,
         "risk_thresholds": {"warning": 0.30, "danger": 0.50},
         "matched_patterns": matched_patterns,
+        "spm_sequence": spm_sequence,
         "feature_top10": feature_top10,
         "explanation": explanation,
         "mock": mock,
